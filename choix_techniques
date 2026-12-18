@@ -1,0 +1,17 @@
+Node.js pour l'execution du programme hors navigateur
+
+Npm pour la gestion des packages
+
+Typescript pour le typage
+
+React pour ne pas manipuler le DOM a la main, et je sors d'un projet ou j'ai utilise React.
+
+Redux (comme recommande par le sujet) pour gerer l'etat du jeu
+
+Vite en bundler, moderne et rapide (au lieu de webpack dans le boilerplate)
+
+Express cote serveur pour un mini serveur http
+
+socket.io pour le temps reel
+
+Vitest pour les tests

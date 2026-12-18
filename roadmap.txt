@@ -1,0 +1,67 @@
+Roadmap Red Tetris
+
+Décisions d'architecture à prendre dès le départ
+Le client fait autorité pour son propre plateau. Il gère la gravité, les collisions et l'effacement des lignes. Le serveur distribue les pièces, relaie les spectres et les pénalités, et décide qui gagne. C'est le modèle le plus simple et il respecte le sujet (« rôle du serveur : gérer parties/joueurs, distribuer pièces, MAJ spectres »).
+Le moteur ne génère jamais ses pièces lui-même. Il consomme une file de pièces venue de l'extérieur. En solo hors-ligne, un faux fournisseur la remplit ; en jeu réel, c'est le serveur. Sans cette règle, le multijoueur imposerait de réécrire le moteur.
+Les types partagés vivent dans shared/ : pièces, constantes et événements socket. Le client et le serveur importent les mêmes définitions de protocole.
+Structure cible
+shared/      types, constantes (10x20), protocole socket (noms d'événements + payloads)
+client/      src/game/ (moteur pur), src/store/ (Redux Toolkit), src/components/, src/socket/
+server/      Player.ts, Piece.ts, Game.ts (classes/prototypes), index.ts (http + socket.io)
+Phases
+
+Phase 0 : mise en place (½ jour)
+Initialiser git, .gitignore (avec .env et node_modules), package.json en workspaces ou unique.
+Configurer Vite (React + TS) pour produire un seul bundle.js, Vitest avec la couverture v8 et des seuils à 70/70/70/50 dès le début, puis ESLint avec une règle qui interdit this côté client (no-restricted-syntax sur ThisExpression).
+
+
+Phase 1 : moteur de jeu pur (client/src/game/), le cœur du projet
+Uniquement des fonctions pures et immuables, sans React. Chaque module est testé au fur et à mesure.
+pieces.ts : les 7 tétriminos avec leurs 4 états de rotation (SRS, à vérifier sur l'illustration du sujet).
+board.ts : createBoard, collides(board, piece), merge(board, piece), clearLines(board) -> {board, cleared}, addPenaltyLines(board, n) (lignes indestructibles), spectrum(board).
+moves.ts : moveLeft/Right, rotate (avec wall kicks), softDrop, hardDrop.
+game.ts : l'état du jeu {board, active, queue, status, lockPending} et un step(state, action) en reducer pur. Le verrouillage attend la frame suivante après le contact, comme le demande le sujet. On gère aussi la fin de partie quand une nouvelle pièce ne peut pas entrer.
+Objectif : plus de 90 % de couverture sur ce dossier, ce qui assure la moyenne globale.
+
+
+Phase 2 : UI solo jouable hors-ligne
+Redux Toolkit : une slice game qui délègue à step(), plus une file de pièces locale temporaire.
+Une boucle de gravité dans un hook (useInterval) et la gestion du clavier dans un hook (useKeyboard).
+Composants Board / Cell en CSS grid, sans table, canvas ni SVG.
+Résultat attendu : un Tetris solo complet jouable dans le navigateur.
+
+
+Phase 3 : protocole réseau (document + types)
+Rédiger shared/protocol.ts et un court PROTOCOL.md, que le sujet demande explicitement. Événements proposés :
+C→S : join {room, name}, start, requestPieces {fromIndex}, spectrum {cols}, linesCleared {n}, gameOver
+S→C : roomState {players, host, status}, gameStarted, pieces {fromIndex, list}, spectrumUpdate {playerId, cols}, penalty {n}, playerLost, gameEnded {winner}
+Pièces : le serveur génère une séquence par partie, la même pour tous, et l'envoie par lots indexés.
+
+
+Phase 4 : serveur
+Classes Piece, Player et Game (avec host, status, players, pieceSequence), plus un GameManager qui gère plusieurs rooms en parallèle.
+Règles à implémenter : le premier arrivé devient hôte, l'hôte est réattribué s'il part, on ne rejoint pas une partie en cours, la partie se termine quand il reste au plus un joueur, et elle peut être relancée.
+Serveur HTTP : il sert index.html, bundle.js et les fichiers statiques, avec un fallback SPA pour /:room/:player.
+Tests unitaires des classes et tests d'intégration avec socket.io-client.
+
+
+Phase 5 : intégration client-serveur
+Router /:room/:player, avec un middleware Redux ou des thunks pour socket.io.
+Le serveur alimente la file de pièces, et le client envoie son spectre et ses lignes effacées.
+Lobby (liste des joueurs, bouton Start pour l'hôte), spectres des adversaires, réception des pénalités, écran de victoire ou de défaite.
+
+
+Phase 6 : finitions
+Vérifier la couverture, les cas limites (déconnexions, hôte qui part en pleine partie) et l'absence de secrets dans le dépôt.
+Bonus seulement ensuite : score, modes de jeu.
+
+Pourquoi cet ordre
+Les phases 1 et 2 répondent à l'idée de commencer par le jeu : un résultat jouable rapidement, sans dépendance au réseau.
+La phase 3 passe avant le serveur : fixer le contrat évite de devoir refaire le client ou le serveur.
+Les tests s'écrivent au fil de l'eau, dès la phase 1, plutôt qu'à la fin. Rattraper 70 % de couverture en fin de projet est pénible.
+
+Vérification
+Après la phase 1, vitest --coverage passe sur game/.
+Après la phase 2, le solo se joue dans le navigateur avec toutes les touches.
+Après la phase 5, deux onglets sur /room1/alice et /room1/bob reçoivent les mêmes pièces, voient les spectres en direct, reçoivent les pénalités n-1, et la victoire va au dernier joueur en jeu.
+Au final, npm test respecte les seuils de couverture, npm run build puis npm start servent l'application complète, et aucun this n'apparaît dans le client (ESLint).
