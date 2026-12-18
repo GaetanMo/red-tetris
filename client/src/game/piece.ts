@@ -2,7 +2,7 @@ import { BOARD_WIDTH, BOARD_HEIGHT } from '../../../shared/constants'
 import type { PieceType } from '../../../shared/pieces'
 import { TETROMINOES, Shape} from './tetrominoes'
 
-type Piece = { type: PieceType; shape: Shape; x: number; y: number }
+export type Piece = { type: PieceType; shape: Shape; x: number; y: number }
 export type Position = { x: number; y: number }
 
 export const createPiece = (type: PieceType): Piece => ({ 

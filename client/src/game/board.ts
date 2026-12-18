@@ -1,5 +1,6 @@
 import { BOARD_WIDTH, BOARD_HEIGHT } from '../../../shared/constants'
 import type { PieceType } from '../../../shared/pieces'
+import { getCells, type Piece, type Position } from './piece'
 
 // On accède à une case avec board[y][x] : y est la ligne, avec 0 en haut ; x est la colonne, avec 0 à gauche. Donc board[19] est la ligne du bas.
 
@@ -46,7 +47,31 @@ export const addPenaltyLines = (board: Board, n: number): Board => {
 	return [...board.slice(count), ...penaltyRows]
 }
 
-export const collides = (board: Board, piece: Piece): boolean => ...
+// Vrai si la pièce sort du plateau ou chevauche un bloc déjà posé
+export const collides = (board: Board, piece: Piece): boolean => {
+	const cells: Position[] = getCells(piece)     // les 4 cases, en coordonnées du plateau
 
-export const merge = (board: Board, piece: Piece): Board => ...
+	for (const cell of cells) {
+		const outLeft = cell.x < 0
+		const outRight = cell.x >= BOARD_WIDTH
+		const outBottom = cell.y >= BOARD_HEIGHT
+		if (outLeft || outRight || outBottom) return true
 
+		const aboveBoard = cell.y < 0
+		if (!aboveBoard && board[cell.y][cell.x] !== 0) return true
+	}
+	return false
+}
+
+
+// Renvoie un nouveau plateau avec la pièce « figee » dedans
+export const merge = (board: Board, piece: Piece): Board => {
+	const result: Board = board.map(row => [...row])    // 1. copie de chaque ligne
+
+	for (const cell of getCells(piece)) {               // 2. pour chacune des 4 cases
+		if (cell.y >= 0) {                              // 3. on ignore ce qui dépasse en haut
+			result[cell.y][cell.x] = piece.type         // 4. on écrit dans la COPIE
+		}
+	}
+	return result
+}
